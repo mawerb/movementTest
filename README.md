@@ -1,1 +1,70 @@
 # movementTest
+
+Pose Landmarker pipeline for basketball movement detection and jumpshot form feedback.
+
+## Setup
+
+Python 3.12:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+The lite Pose Landmarker model downloads automatically into `models/` on first run.
+
+When two people are in frame, pose runs on each person and the shorter leg is kept. A later pose is dropped when its leg is more than 1.5 times the leg from the last time the chosen person changed.
+
+This project pins `mediapipe==0.10.14`. Newer MediaPipe 1.x builds currently crash on this Mac during Pose Landmarker graph init.
+
+## Live camera
+
+```bash
+python camera.py
+```
+
+Press `q` to quit. The overlay shows the current movement guess, jumpshot phase, and rule-based form issues when confidence is high enough.
+
+## Offline video
+
+Videos live in `data/videos/Jump/Jump-01/`. Extract writes `data/landmarks/Jump/Jump-01/<same name>.jsonl`.
+
+```bash
+python main.py extract Jump/Jump-01 01_Jump-1.mp4
+python main.py analyze Jump/Jump-01 01_Jump-1
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --out clip_overlay.mp4
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --preview
+```
+
+## Horizontal jump scores
+
+One call scores one extracted trial. The four marks are preparation, arm swing, feet together, and arms down on landing. `trial_score` is their sum, from 0 to 4. Both trials together are the sheet total, from 0 to 8.
+
+```python
+from pose_analysis.records import read_jsonl
+from pose_analysis.scoring import Action, score_trial
+
+frames = read_jsonl("data/landmarks/Jump/Jump-01/01_Jump-1.jsonl")
+result = score_trial(Action.HORIZONTAL_JUMP, frames)
+```
+
+`result.scores` is four 0/1 marks. `result.probabilities` is the value behind each mark.
+
+Weights are read from `models/horizontal_jump_cnn.pt`. Until that file is present, `result.status` is `not_trained` and the scores are empty. A trial with more than half its frames missing returns `uncertain`.
+
+Gold marks come from the assessor sheet in `data/labels/horizontal_jump.csv`. Each cell is the average of the assessors who filled it, and a blank is left out. An average greater than 0.5 becomes 1. Otherwise it becomes 0. A cell nobody scored has no gold mark.
+
+Training reads that file, keeps both trials of one child together, and writes `models/horizontal_jump_cnn.pt`. `10 Jump` and `12 Jump` are the holdout. A row with no clip, and a trial with more than half its frames missing, are left out. The loss uses only criteria that have a gold mark.
+
+```bash
+python -m pose_analysis.scoring.train
+```
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+Movement classification is a kinematic baseline until labeled videos exist. Jumpshot form checks are geometric: elbow under the wrist, stacked release, and landing balance.
