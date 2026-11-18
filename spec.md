@@ -96,7 +96,7 @@ Feedback (`pose_analysis/feedback.py`) is gated at confidence 0.65. Below that: 
 
 ## Overlay
 
-`draw_overlay` maps JSONL joints onto the source video frame and draws bones/joints. Optional `--analyze` stamps heuristic text. Frame `i` in the video pairs with `frame_index` `i` in the JSONL from that same clip.
+`draw_overlay` maps JSONL joints onto the source video frame and draws bones/joints. Optional `--analyze` stamps heuristic text. A clip named `01_Jump-1.mp4` in `data/videos/Jump/Jump-01` pairs with `data/landmarks/Jump/Jump-01/01_Jump-1.jsonl`. The relative folder, such as `Jump/Jump-01`, is a required argument. Frame `i` in the video pairs with `frame_index` `i`.
 
 ## Labeling (agreed, not fully built)
 

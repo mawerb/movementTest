@@ -13,3 +13,5 @@ videos/
 *.mp4
 *.mov
 *.avi
+
+.superpowers/

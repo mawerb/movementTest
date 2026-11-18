@@ -3,12 +3,14 @@ from collections.abc import Sequence
 import torch
 from torch import nn
 
+from pose_analysis.scoring.sequence import INPUT_CHANNELS
+
 
 class HorizontalJumpNet(nn.Module):
     def __init__(self) -> None:
         super().__init__()
         self.conv = nn.Sequential(
-            nn.Conv1d(25, 32, kernel_size=5, padding=2),
+            nn.Conv1d(INPUT_CHANNELS, 32, kernel_size=5, padding=2),
             nn.ReLU(),
             nn.Conv1d(32, 64, kernel_size=5, padding=2),
             nn.ReLU(),

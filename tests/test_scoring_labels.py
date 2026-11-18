@@ -57,6 +57,14 @@ def test_import_label_csv_groups_assessors_and_leaves_files_empty():
     assert rows[0].jump_total == 0
 
 
+def test_import_label_csv_reads_camera_perspective():
+    text = """video_name,assessor,Jump_1_1,Jump_1_2,Jump_2_1,Jump_2_2,Jump_3_1,Jump_3_2,Jump_4_1,Jump_4_2,trial_1_perspective,trial_2_perspective
+01 Jump,Jacqlyn,1,1,1,1,1,1,1,1,0,7
+"""
+    rows = import_label_csv(text)
+    assert rows[0].perspectives == (0, 7)
+
+
 def test_import_label_csv_keeps_trial_filenames_when_present():
     text = """video_name,assessor,Jump_1_1,Jump_1_2,Jump_2_1,Jump_2_2,Jump_3_1,Jump_3_2,Jump_4_1,Jump_4_2,trial_1_file,trial_2_file
 01 Jump,Jacqlyn,1,1,1,1,1,1,1,1,01_Jump-1.mp4,01_Jump-2.mp4

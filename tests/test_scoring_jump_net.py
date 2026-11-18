@@ -9,7 +9,7 @@ def test_decide_uses_a_strict_half_cutoff():
 
 def test_network_returns_four_probabilities():
     net = HorizontalJumpNet()
-    output = net(torch.zeros(2, 25, 64))
+    output = net(torch.zeros(2, 27, 64))
     assert output.shape == (2, 4)
     assert torch.all(output > 0.0)
     assert torch.all(output < 1.0)

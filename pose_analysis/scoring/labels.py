@@ -31,6 +31,7 @@ class JumpLabelRow:
     assessor_marks: tuple[tuple[int | None, ...], ...]
     gold: tuple[int | None, ...]
     trial_files: tuple[str | None, str | None]
+    perspectives: tuple[int | None, int | None]
     jump_total: int | None
 
 
@@ -38,6 +39,7 @@ def label_row(
     video_name: str,
     assessor_marks: Sequence[Sequence[int | None]],
     trial_files: tuple[str | None, str | None] = (None, None),
+    perspectives: tuple[int | None, int | None] = (None, None),
 ) -> JumpLabelRow:
     stored = tuple(tuple(marks) for marks in assessor_marks)
     for marks in stored:
@@ -49,11 +51,15 @@ def label_row(
         gold.append(gold_mark(values))
     gold_tuple = tuple(gold)
     total = sum(gold_tuple) if all(mark is not None for mark in gold_tuple) else None
+    for code in perspectives:
+        if code is not None and code not in range(8):
+            raise ValueError(f"perspective must be 0-7, got {code}")
     return JumpLabelRow(
         video_name=video_name,
         assessor_marks=stored,
         gold=gold_tuple,
         trial_files=trial_files,
+        perspectives=perspectives,
         jump_total=total,
     )
 
@@ -84,6 +90,7 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
     reader = csv.DictReader(StringIO(text))
     grouped: dict[str, list[tuple[int | None, ...]]] = defaultdict(list)
     files: dict[str, tuple[str | None, str | None]] = {}
+    perspectives: dict[str, tuple[int | None, int | None]] = {}
     order: list[str] = []
     for raw in reader:
         name = raw["video_name"].strip()
@@ -96,8 +103,20 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
         )
         if any(trial_files):
             files[name] = trial_files
+        headings = (
+            _perspective(raw.get("trial_1_perspective")),
+            _perspective(raw.get("trial_2_perspective")),
+        )
+        if any(code is not None for code in headings):
+            perspectives[name] = headings
     return tuple(
-        label_row(name, grouped[name], files.get(name, (None, None))) for name in order
+        label_row(
+            name,
+            grouped[name],
+            files.get(name, (None, None)),
+            perspectives.get(name, (None, None)),
+        )
+        for name in order
     )
 
 
@@ -111,6 +130,15 @@ def _cell(value: str | None) -> int | None:
     if number not in (0, 1):
         raise ValueError(f"jump mark must be 0 or 1, got {number}")
     return number
+
+
+def _perspective(value: str | None) -> int | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if stripped == "":
+        return None
+    return int(stripped)
 
 
 def _filename(value: str | None) -> str | None:

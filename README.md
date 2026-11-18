@@ -14,7 +14,7 @@ pip install -r requirements.txt
 
 The lite Pose Landmarker model downloads automatically into `models/` on first run.
 
-When two people are in frame, a person detector finds each body, pose runs on each crop, and the first frame keeps the smaller skeleton (usually the child). Later frames follow that same person by position so the overlay does not jump to the instructor.
+When two people are in frame, pose runs on each person and the shorter leg is kept. A later pose is dropped when its leg is more than 1.5 times the leg from the last time the chosen person changed.
 
 This project pins `mediapipe==0.10.14`. Newer MediaPipe 1.x builds currently crash on this Mac during Pose Landmarker graph init.
 
@@ -28,24 +28,37 @@ Press `q` to quit. The overlay shows the current movement guess, jumpshot phase,
 
 ## Offline video
 
-Extract 33 landmarks per frame to JSONL:
+Videos live in `data/videos/Jump/Jump-01/`. Extract writes `data/landmarks/Jump/Jump-01/<same name>.jsonl`.
 
 ```bash
-python main.py extract path/to/clip.mp4 --video-id player_001_session_01
+python main.py extract Jump/Jump-01 01_Jump-1.mp4
+python main.py analyze Jump/Jump-01 01_Jump-1
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --out clip_overlay.mp4
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --preview
 ```
 
-Analyze a video or a saved landmark file:
+## Horizontal jump scores
 
-```bash
-python main.py analyze path/to/clip.mp4
-python main.py analyze data/landmarks/player_001_session_01.jsonl
+One call scores one extracted trial. The four marks are preparation, arm swing, feet together, and arms down on landing. `trial_score` is their sum, from 0 to 4. Both trials together are the sheet total, from 0 to 8.
+
+```python
+from pose_analysis.records import read_jsonl
+from pose_analysis.scoring import Action, score_trial
+
+frames = read_jsonl("data/landmarks/Jump/Jump-01/01_Jump-1.jsonl")
+result = score_trial(Action.HORIZONTAL_JUMP, frames)
 ```
 
-Draw the skeleton back onto the original video (from extracted JSONL):
+`result.scores` is four 0/1 marks. `result.probabilities` is the value behind each mark.
+
+Weights are read from `models/horizontal_jump_cnn.pt`. Until that file is present, `result.status` is `not_trained` and the scores are empty. A trial with more than half its frames missing returns `uncertain`.
+
+Gold marks come from the assessor sheet in `data/labels/horizontal_jump.csv`. Each cell is the average of the assessors who filled it, and a blank is left out. An average greater than 0.5 becomes 1. Otherwise it becomes 0. A cell nobody scored has no gold mark.
+
+Training reads that file, keeps both trials of one child together, and writes `models/horizontal_jump_cnn.pt`. `10 Jump` and `12 Jump` are the holdout. A row with no clip, and a trial with more than half its frames missing, are left out. The loss uses only criteria that have a gold mark.
 
 ```bash
-python main.py overlay path/to/clip.mp4 data/landmarks/player_001_session_01.jsonl --out clip_overlay.mp4
-python main.py overlay path/to/clip.mp4 data/landmarks/player_001_session_01.jsonl --preview
+python -m pose_analysis.scoring.train
 ```
 
 ## Tests

@@ -12,6 +12,41 @@ from pose_analysis.records import read_jsonl, write_jsonl
 from pose_analysis.video import iter_rgb_frames, open_video
 from pose_analysis.windows import sliding_windows
 
+VIDEOS_DIR = Path("data/videos")
+LANDMARKS_DIR = Path("data/landmarks")
+_VIDEO_SUFFIXES = (".mp4", ".mov", ".avi", ".mkv")
+
+
+def clip_stem(name: str) -> str:
+    return Path(name).stem
+
+
+def action_path(action: str) -> Path:
+    path = Path(action)
+    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+        raise SystemExit(f"action must be a relative folder, such as Jump/Jump-01: {action}")
+    return path
+
+
+def landmark_path(action: str, name: str) -> Path:
+    return LANDMARKS_DIR / action_path(action) / f"{clip_stem(name)}.jsonl"
+
+
+def resolve_video(action: str, name: str) -> Path:
+    folder = VIDEOS_DIR / action_path(action)
+    path = Path(name)
+    if path.is_file():
+        return path
+    named = folder / path.name
+    if named.is_file():
+        return named
+    if not path.suffix:
+        for suffix in _VIDEO_SUFFIXES:
+            candidate = folder / f"{path.name}{suffix}"
+            if candidate.is_file():
+                return candidate
+    raise SystemExit(f"video not found: {folder / path.name}")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -20,16 +55,15 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     extract_cmd = sub.add_parser("extract", help="Run Pose Landmarker on a video and save JSONL.")
-    extract_cmd.add_argument("video")
-    extract_cmd.add_argument("--video-id")
-    extract_cmd.add_argument("--out", default="data/landmarks")
+    extract_cmd.add_argument("action", help="Relative folder under data/videos, such as Jump/Jump-01.")
+    extract_cmd.add_argument("video", help="File name in data/videos/<action>, or a path to a video.")
     extract_cmd.add_argument("--model", choices=("lite", "full"), default="lite")
 
     analyze_cmd = sub.add_parser(
         "analyze", help="Analyze a video file or a previously extracted JSONL file."
     )
-    analyze_cmd.add_argument("source")
-    analyze_cmd.add_argument("--video-id")
+    analyze_cmd.add_argument("action", help="Relative folder under data/videos, such as Jump/Jump-01.")
+    analyze_cmd.add_argument("source", help="Clip name, video, or JSONL path.")
     analyze_cmd.add_argument("--model", choices=("lite", "full"), default="lite")
     analyze_cmd.add_argument("--window-size", type=int, default=45)
     analyze_cmd.add_argument("--stride", type=int, default=15)
@@ -38,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         "overlay",
         help="Replay a video with skeleton lines from a JSONL landmark file.",
     )
-    overlay_cmd.add_argument("video")
-    overlay_cmd.add_argument("landmarks")
+    overlay_cmd.add_argument("action", help="Relative folder under data/videos, such as Jump/Jump-01.")
+    overlay_cmd.add_argument("video", help="File name in that folder. Landmarks use the same folders and file name.")
     overlay_cmd.add_argument("--out", help="Write an annotated video (e.g. overlay.mp4).")
     overlay_cmd.add_argument(
         "--preview",
@@ -63,11 +97,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _extract(args) -> int:
-    video_id = args.video_id or Path(args.video).stem
-    records = _records_from_video(args.video, video_id, args.model)
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{video_id}.jsonl"
+    video = resolve_video(args.action, args.video)
+    video_id = video.stem
+    records = _records_from_video(video, video_id, args.model)
+    out_path = landmark_path(args.action, video_id)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     write_jsonl(out_path, records)
     print(f"wrote {len(records)} frames to {out_path}")
     return 0
@@ -75,11 +109,14 @@ def _extract(args) -> int:
 
 def _analyze(args) -> int:
     source = Path(args.source)
-    if source.suffix.lower() == ".jsonl":
+    paired = landmark_path(args.action, source)
+    if source.suffix.lower() == ".jsonl" and source.is_file():
         records = read_jsonl(source)
+    elif paired.is_file():
+        records = read_jsonl(paired)
     else:
-        video_id = args.video_id or source.stem
-        records = _records_from_video(source, video_id, args.model)
+        video = resolve_video(args.action, args.source)
+        records = _records_from_video(video, video.stem, args.model)
     results = analyze_frames(records, window_size=args.window_size, stride=args.stride)
     if not results:
         print(json.dumps({"movement": "uncertain", "confidence": 0.0, "phase": None, "issues": []}))
@@ -92,15 +129,19 @@ def _analyze(args) -> int:
 def _overlay(args) -> int:
     if not args.out and not args.preview:
         raise SystemExit("overlay needs --out and/or --preview")
-    records = read_jsonl(args.landmarks)
+    video = resolve_video(args.action, args.video)
+    landmarks = landmark_path(args.action, video.stem)
+    if not landmarks.is_file():
+        raise SystemExit(f"landmarks not found: {landmarks}")
+    records = read_jsonl(landmarks)
     feedbacks = None
     if args.analyze:
         feedbacks = _feedbacks_per_frame(records, args.window_size, args.stride)
     if args.out:
-        written = write_overlay_video(args.video, records, args.out, feedbacks)
+        written = write_overlay_video(video, records, args.out, feedbacks)
         print(f"wrote {written} overlay frames to {args.out}")
     if args.preview:
-        preview_overlay_video(args.video, records, feedbacks)
+        preview_overlay_video(video, records, feedbacks)
     return 0
 
 

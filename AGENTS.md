@@ -18,8 +18,8 @@ Read `spec.md` before changing behavior. This repo is a research pose pipeline, 
 | `pose_analysis/` | Shared core |
 | `tests/` | Unit tests; `tests/poses.py` is fake skeletons |
 | `models/` | Downloaded `.task` / `.tflite` (gitignored) |
-| `data/landmarks/` | Extracted JSONL (gitignored) |
-| `videos/` | Local clips (mp4 gitignored) |
+| `data/landmarks/Jump/Jump-01/` | Extracted JSONL, same file name as the video (gitignored) |
+| `data/videos/Jump/Jump-01/` | Local clips. First folder is the action, next is the trial group (mp4 gitignored) |
 
 ## How work should happen
 
@@ -47,16 +47,16 @@ If you change this, add or update tests in `tests/test_subject.py` and `tests/te
 
 - One `FrameRecord` per frame, 33 landmarks `[x, y, z, visibility]`.
 - Missing pose stays in the file as visibility 0, so indexes stay aligned with the video.
-- Overlay pairs video frame `i` with JSONL `frame_index` `i` from the **same** clip.
+- Overlay pairs `data/videos/Jump/Jump-01/01_Jump-1.mp4` with `data/landmarks/Jump/Jump-01/01_Jump-1.jsonl`, frame `i` with `frame_index` `i`. The relative folder, such as `Jump/Jump-01`, is a required argument.
 - Whole-video 0/1 criterion labels are not enough unless the file is already one trimmed trial.
 
 ## Commands agents should use
 
 ```bash
 source .venv/bin/activate
-python main.py extract videos/jump/01_Jump.mp4 --video-id clip
-python main.py overlay videos/jump/01_Jump.mp4 data/landmarks/clip.jsonl --preview
-python main.py overlay videos/jump/01_Jump.mp4 data/landmarks/clip.jsonl --out clip_overlay.mp4
+python main.py extract Jump/Jump-01 01_Jump-1.mp4
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --preview
+python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --out clip_overlay.mp4
 python -m pytest tests -q
 ```
 

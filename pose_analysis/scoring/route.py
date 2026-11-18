@@ -9,7 +9,9 @@ from pose_analysis.scoring.sequence import missing_fraction, trial_tensor
 WEIGHT_PATH = Path("models/horizontal_jump_cnn.pt")
 
 
-def score_trial(action: Action, frames, weight_path: Path | None = None) -> TrialScore:
+def score_trial(
+    action: Action, frames, weight_path: Path | None = None, perspective: int | None = None
+) -> TrialScore:
     if action is not Action.HORIZONTAL_JUMP:
         raise ValueError(f"no scorer for {action}")
     path = WEIGHT_PATH if weight_path is None else weight_path
@@ -20,7 +22,7 @@ def score_trial(action: Action, frames, weight_path: Path | None = None) -> Tria
     net = HorizontalJumpNet()
     net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     net.eval()
-    features = torch.from_numpy(trial_tensor(frames)).unsqueeze(0)
+    features = torch.from_numpy(trial_tensor(frames, perspective)).unsqueeze(0)
     with torch.no_grad():
         probabilities = net(features).squeeze(0).tolist()
     scores = decide(probabilities)

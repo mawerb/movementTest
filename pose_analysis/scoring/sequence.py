@@ -22,6 +22,11 @@ from pose_analysis.landmarks import (
 from pose_analysis.records import FrameRecord, Landmark
 
 SAMPLE_COUNT = 64
+BODY_CHANNELS = 25
+# 0 north, then northwest, west, southwest, south, southeast, east, northeast.
+PERSPECTIVE_COUNT = 8
+PERSPECTIVE_CHANNELS = 2
+INPUT_CHANNELS = BODY_CHANNELS + PERSPECTIVE_CHANNELS
 _VISIBILITY = 0.3
 _BODY_JOINTS = (
     LEFT_SHOULDER,
@@ -51,16 +56,30 @@ def missing_fraction(frames: Sequence[FrameRecord]) -> float:
     return missing / len(frames)
 
 
-def trial_tensor(frames: Sequence[FrameRecord]) -> np.ndarray:
+def perspective_channels(code: int) -> np.ndarray:
+    if code not in range(PERSPECTIVE_COUNT):
+        raise ValueError(f"perspective must be 0-7, got {code}")
+    angle = code * np.pi / 4
+    return np.array([np.cos(angle), np.sin(angle)], dtype=np.float32)
+
+
+def trial_tensor(frames: Sequence[FrameRecord], perspective: int | None = None) -> np.ndarray:
     if not frames:
         raise ValueError("trial has no frames")
     rows = [_frame_row(frame.landmarks) for frame in frames]
     sampled = [rows[index] for index in _sample_indices(len(rows), SAMPLE_COUNT)]
-    return np.stack(sampled, axis=1).astype(np.float32)
+    body = np.stack(sampled, axis=1).astype(np.float32)
+    heading = (
+        np.zeros(PERSPECTIVE_CHANNELS, dtype=np.float32)
+        if perspective is None
+        else perspective_channels(perspective)
+    )
+    view = np.repeat(heading[:, None], SAMPLE_COUNT, axis=1)
+    return np.concatenate([body, view], axis=0)
 
 
 def _frame_row(landmarks: Sequence[Landmark]) -> np.ndarray:
-    row = np.zeros(25, dtype=np.float32)
+    row = np.zeros(BODY_CHANNELS, dtype=np.float32)
     if not frame_is_usable(landmarks):
         row[24] = 1.0
         return row
