@@ -121,6 +121,8 @@ def post_systemone(body: dict) -> dict:
         raise RuntimeError(f"Jev request failed: {exc.code} {excerpt}") from exc
     except error.URLError as exc:
         raise RuntimeError(f"Jev request failed: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise RuntimeError(f"Jev request failed: {exc}") from exc
     if status != 200:
         excerpt = raw[:500].decode("utf-8", errors="replace")
         raise RuntimeError(f"Jev request failed: {status} {excerpt}")

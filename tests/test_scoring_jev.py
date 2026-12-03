@@ -218,6 +218,29 @@ def test_timeout_raises_runtime_error(monkeypatch):
         post_systemone({"model": "jev-1.14.0"})
 
 
+def test_stalled_response_read_raises_runtime_error(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+
+    class StalledBody:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.request.urlopen",
+        lambda *args, **kwargs: StalledBody(),
+    )
+    with pytest.raises(RuntimeError, match="timed out"):
+        post_systemone({"model": "jev-1.14.0"})
+
+
 def test_non_json_body_raises(monkeypatch):
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
     monkeypatch.setattr(
