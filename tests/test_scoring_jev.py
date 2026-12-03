@@ -1,11 +1,13 @@
+from urllib.error import URLError
+
 import pytest
 
 from pose_analysis.features import normalize_landmarks
 from pose_analysis.landmarks import LEFT_SHOULDER, RIGHT_ANKLE
 from pose_analysis.records import FrameRecord, Landmark, NUM_LANDMARKS
-from pose_analysis.scoring.actions import Action
+from pose_analysis.scoring.actions import Action, TrialStatus
 from pose_analysis.scoring.criteria import criteria_for
-from pose_analysis.scoring.jev import build_questions, build_state
+from pose_analysis.scoring.jev import build_questions, build_state, post_systemone, score_with_jev
 from tests.poses import standing_pose
 
 _JOINT_NAMES = {
@@ -86,3 +88,159 @@ def test_questions_use_the_jump_sentences():
     assert questions["criterion_4"]["criteria"]["true"] == (
         "Both arms are forced downward during landing"
     )
+
+
+class _Body:
+    def __init__(self, status: int, payload: bytes):
+        self.status = status
+        self._payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self._payload
+
+
+def _answers(values):
+    return {
+        "answers": {
+            f"criterion_{index}": {"type": "noul", "noul": value}
+            for index, value in enumerate(values, start=1)
+        }
+    }
+
+
+def test_scored_trial_cuts_probabilities_at_one_half(monkeypatch):
+    seen = {}
+
+    def fake_post(body):
+        seen["body"] = body
+        return _answers((0.2, 0.5, 0.8, 0.9))
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", fake_post)
+    result = score_with_jev(Action.HORIZONTAL_JUMP, _clip(1, set()), perspective=6)
+    assert result.status is TrialStatus.SCORED
+    assert result.scores == (0, 0, 1, 1)
+    assert result.probabilities == (0.2, 0.5, 0.8, 0.9)
+    assert result.trial_score == 2
+    assert seen["body"]["model"] == "jev-1.14.0"
+    assert seen["body"]["state"]["camera_heading"] == "east"
+    assert len(seen["body"]["state"]["frames"]) == 64
+    assert seen["body"]["questions"]["criterion_1"]["criteria"]["true"].startswith("Prior to takeoff")
+
+
+def test_too_many_missing_frames_do_not_post(monkeypatch):
+    def fake_post(body):
+        raise AssertionError("posted")
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", fake_post)
+    result = score_with_jev(Action.HORIZONTAL_JUMP, _clip(4, {0, 1, 2}))
+    assert result.status is TrialStatus.UNCERTAIN
+    assert result.scores is None
+    assert result.probabilities is None
+    assert result.trial_score is None
+
+
+def test_empty_trial_is_uncertain(monkeypatch):
+    def fake_post(body):
+        raise AssertionError("posted")
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", fake_post)
+    result = score_with_jev(Action.HORIZONTAL_JUMP, [])
+    assert result.status is TrialStatus.UNCERTAIN
+
+
+def test_bad_perspective_is_refused_before_post(monkeypatch):
+    def fake_post(body):
+        raise AssertionError("posted")
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", fake_post)
+    with pytest.raises(ValueError, match="0-7"):
+        score_with_jev(Action.HORIZONTAL_JUMP, _clip(1, set()), perspective=8)
+
+
+def test_missing_criteria_row_is_refused():
+    with pytest.raises(ValueError, match="no criteria"):
+        score_with_jev("skip", _clip(1, set()))
+
+
+def test_missing_api_key_raises(monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="TYPESAFE_API_KEY is not set"):
+        post_systemone({"model": "jev-1.14.0"})
+
+
+def test_blank_api_key_raises(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "   ")
+    with pytest.raises(RuntimeError, match="TYPESAFE_API_KEY is not set"):
+        post_systemone({"model": "jev-1.14.0"})
+
+
+def test_post_sends_bearer_key_and_times_out_at_thirty_seconds(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    seen = {}
+
+    def capture(req, timeout=0):
+        seen["req"] = req
+        seen["timeout"] = timeout
+        return _Body(200, b"{}")
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.request.urlopen", capture)
+    assert post_systemone({"model": "jev-1.14.0"}) == {}
+    assert seen["timeout"] == 30
+    assert seen["req"].full_url == "https://api.typesafe.ai/v1/systemone"
+    assert seen["req"].get_header("Authorization") == "Bearer test-key"
+
+
+def test_non_200_includes_status_and_caps_the_body(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.request.urlopen",
+        lambda *args, **kwargs: _Body(500, b"x" * 600),
+    )
+    with pytest.raises(RuntimeError) as exc:
+        post_systemone({"model": "jev-1.14.0"})
+    assert str(exc.value) == "Jev request failed: 500 " + ("x" * 500)
+
+
+def test_timeout_raises_runtime_error(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+
+    def explode(*args, **kwargs):
+        raise URLError("timed out")
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.request.urlopen", explode)
+    with pytest.raises(RuntimeError, match="timed out"):
+        post_systemone({"model": "jev-1.14.0"})
+
+
+def test_non_json_body_raises(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.request.urlopen",
+        lambda *args, **kwargs: _Body(200, b"not-json"),
+    )
+    with pytest.raises(RuntimeError, match="not JSON"):
+        post_systemone({"model": "jev-1.14.0"})
+
+
+def test_missing_probability_raises(monkeypatch):
+    payload = _answers((0.2, 0.5, 0.8, 0.9))
+    del payload["answers"]["criterion_4"]
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", lambda body: payload)
+    with pytest.raises(RuntimeError, match="criterion_4"):
+        score_with_jev(Action.HORIZONTAL_JUMP, _clip(1, set()))
+
+
+def test_boolean_noul_is_refused(monkeypatch):
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.post_systemone",
+        lambda body: _answers((True, 0.5, 0.8, 0.9)),
+    )
+    with pytest.raises(RuntimeError, match="criterion_1"):
+        score_with_jev(Action.HORIZONTAL_JUMP, _clip(1, set()))

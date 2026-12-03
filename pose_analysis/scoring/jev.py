@@ -1,3 +1,7 @@
+import json
+import os
+from urllib import error, request
+
 from pose_analysis.features import normalize_landmarks
 from pose_analysis.landmarks import (
     LEFT_ANKLE,
@@ -13,7 +17,10 @@ from pose_analysis.landmarks import (
     RIGHT_SHOULDER,
     RIGHT_WRIST,
 )
-from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, frame_is_usable
+from pose_analysis.scoring.actions import TrialScore, TrialStatus
+from pose_analysis.scoring.criteria import criteria_for
+from pose_analysis.scoring.jump_net import decide
+from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, frame_is_usable, missing_fraction
 
 LEGEND = (
     "64 evenly sampled frames from one trial. "
@@ -88,3 +95,73 @@ def build_questions(criteria: tuple[str, str, str, str]) -> dict:
         }
         for number, text in enumerate(criteria, start=1)
     }
+
+
+_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
+_MODEL = "jev-1.14.0"
+_KEYS = ("criterion_1", "criterion_2", "criterion_3", "criterion_4")
+
+
+def post_systemone(body: dict) -> dict:
+    key = os.environ.get("TYPESAFE_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("TYPESAFE_API_KEY is not set")
+    req = request.Request(
+        _ENDPOINT,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+        method="POST",
+    )
+    try:
+        with request.urlopen(req, timeout=30) as response:
+            status = response.status
+            raw = response.read()
+    except error.HTTPError as exc:
+        excerpt = exc.read()[:500].decode("utf-8", errors="replace")
+        raise RuntimeError(f"Jev request failed: {exc.code} {excerpt}") from exc
+    except error.URLError as exc:
+        raise RuntimeError(f"Jev request failed: {exc.reason}") from exc
+    if status != 200:
+        excerpt = raw[:500].decode("utf-8", errors="replace")
+        raise RuntimeError(f"Jev request failed: {status} {excerpt}")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Jev request failed: response was not JSON") from exc
+    if not isinstance(payload, dict):
+        raise RuntimeError("Jev request failed: response was not JSON")
+    return payload
+
+
+def probabilities_from_response(payload: dict) -> tuple[float, float, float, float]:
+    answers = payload.get("answers")
+    if not isinstance(answers, dict):
+        raise RuntimeError("Jev request failed: response was not JSON")
+    values = []
+    for key in _KEYS:
+        answer = answers.get(key)
+        noul = answer.get("noul") if isinstance(answer, dict) else None
+        if type(noul) not in (int, float):
+            raise RuntimeError(f"Jev request failed: {key} noul is not a number")
+        values.append(float(noul))
+    return tuple(values)  # type: ignore[return-value]
+
+
+def score_with_jev(action, frames, perspective: int | None = None) -> TrialScore:
+    criteria = criteria_for(action)
+    camera_heading(perspective)
+    if missing_fraction(frames) > 0.5:
+        return TrialScore(status=TrialStatus.UNCERTAIN, scores=None, probabilities=None, trial_score=None)
+    body = {
+        "model": _MODEL,
+        "state": build_state(frames, perspective),
+        "questions": build_questions(criteria),
+    }
+    probabilities = probabilities_from_response(post_systemone(body))
+    scores = decide(probabilities)
+    return TrialScore(
+        status=TrialStatus.SCORED,
+        scores=scores,
+        probabilities=probabilities,
+        trial_score=sum(scores),
+    )
