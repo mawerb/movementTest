@@ -8,6 +8,7 @@ from pose_analysis.records import FrameRecord, Landmark, NUM_LANDMARKS
 from pose_analysis.scoring.actions import Action, TrialStatus
 from pose_analysis.scoring.criteria import criteria_for
 from pose_analysis.scoring.jev import build_questions, build_state, post_systemone, score_with_jev
+from pose_analysis.scoring.route import score_trial
 from tests.poses import standing_pose
 
 _JOINT_NAMES = {
@@ -267,3 +268,24 @@ def test_boolean_noul_is_refused(monkeypatch):
     )
     with pytest.raises(RuntimeError, match="criterion_1"):
         score_with_jev(Action.HORIZONTAL_JUMP, _clip(1, set()))
+
+
+def test_score_trial_jev_returns_the_same_marks(monkeypatch):
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.post_systemone",
+        lambda body: _answers((0.2, 0.5, 0.8, 0.9)),
+    )
+    result = score_trial(Action.HORIZONTAL_JUMP, _clip(1, set()), scorer="jev")
+    assert result.status is TrialStatus.SCORED
+    assert result.scores == (0, 0, 1, 1)
+    assert result.trial_score == 2
+
+
+def test_unknown_scorer_is_refused():
+    with pytest.raises(ValueError, match="unknown scorer"):
+        score_trial(Action.HORIZONTAL_JUMP, [], scorer="pose")
+
+
+def test_default_scorer_stays_the_cnn(tmp_path):
+    result = score_trial(Action.HORIZONTAL_JUMP, [], weight_path=tmp_path / "missing.pt")
+    assert result.status is TrialStatus.NOT_TRAINED
