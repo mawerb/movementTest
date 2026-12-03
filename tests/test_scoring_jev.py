@@ -1,4 +1,6 @@
-from urllib.error import URLError
+import io
+from email.message import Message
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -203,6 +205,24 @@ def test_non_200_includes_status_and_caps_the_body(monkeypatch):
         "pose_analysis.scoring.jev.request.urlopen",
         lambda *args, **kwargs: _Body(500, b"x" * 600),
     )
+    with pytest.raises(RuntimeError) as exc:
+        post_systemone({"model": "jev-1.14.0"})
+    assert str(exc.value) == "Jev request failed: 500 " + ("x" * 500)
+
+
+def test_http_error_includes_status_and_caps_the_body(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+
+    def raise_http_error(*args, **kwargs):
+        raise HTTPError(
+            "https://api.typesafe.ai/v1/systemone",
+            500,
+            "Internal Server Error",
+            Message(),
+            io.BytesIO(b"x" * 600),
+        )
+
+    monkeypatch.setattr("pose_analysis.scoring.jev.request.urlopen", raise_http_error)
     with pytest.raises(RuntimeError) as exc:
         post_systemone({"model": "jev-1.14.0"})
     assert str(exc.value) == "Jev request failed: 500 " + ("x" * 500)
