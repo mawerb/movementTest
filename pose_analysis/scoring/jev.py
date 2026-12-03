@@ -73,3 +73,18 @@ def build_state(frames, perspective: int | None) -> dict:
         "camera_heading": camera_heading(perspective),
         "frames": sampled,
     }
+
+
+INSTRUCTIONS = "Does the child do the following during this horizontal jump?"
+FALSE_CRITERION = "The child does not do that."
+
+
+def build_questions(criteria: tuple[str, str, str, str]) -> dict:
+    return {
+        f"criterion_{number}": {
+            "type": "noul",
+            "instructions": INSTRUCTIONS,
+            "criteria": {"true": text, "false": FALSE_CRITERION},
+        }
+        for number, text in enumerate(criteria, start=1)
+    }
