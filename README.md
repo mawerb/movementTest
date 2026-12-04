@@ -47,7 +47,10 @@ from pose_analysis.scoring import Action, score_trial
 
 frames = read_jsonl("data/landmarks/Jump/Jump-01/01_Jump-1.jsonl")
 result = score_trial(Action.HORIZONTAL_JUMP, frames)
+jev = score_trial(Action.HORIZONTAL_JUMP, frames, scorer="jev")
 ```
+
+`scorer="jev"` sends the trial to TypeSafe Jev (`jev-1.14.0`) and reads `TYPESAFE_API_KEY` from the environment. The same four marks come back. A missing key raises.
 
 `result.scores` is four 0/1 marks. `result.probabilities` is the value behind each mark.
 
