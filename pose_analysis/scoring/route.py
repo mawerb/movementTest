@@ -4,14 +4,23 @@ import torch
 
 from pose_analysis.scoring.actions import Action, TrialScore, TrialStatus
 from pose_analysis.scoring.jump_net import HorizontalJumpNet, decide
+from pose_analysis.scoring.jev import score_with_jev
 from pose_analysis.scoring.sequence import missing_fraction, trial_tensor
 
 WEIGHT_PATH = Path("models/horizontal_jump_cnn.pt")
 
 
 def score_trial(
-    action: Action, frames, weight_path: Path | None = None, perspective: int | None = None
+    action: Action,
+    frames,
+    weight_path: Path | None = None,
+    perspective: int | None = None,
+    scorer: str = "cnn",
 ) -> TrialScore:
+    if scorer == "jev":
+        return score_with_jev(action, frames, perspective)
+    if scorer != "cnn":
+        raise ValueError(f"unknown scorer: {scorer}")
     if action is not Action.HORIZONTAL_JUMP:
         raise ValueError(f"no scorer for {action}")
     path = WEIGHT_PATH if weight_path is None else weight_path

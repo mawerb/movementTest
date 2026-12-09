@@ -9,12 +9,14 @@ from pose_analysis.landmarker import MediaPipePoseLandmarker, ensure_model
 from pose_analysis.overlay import preview_overlay_video, write_overlay_video
 from pose_analysis.pipeline import analyze_frames
 from pose_analysis.records import read_jsonl, write_jsonl
+from pose_analysis.scoring import Action, score_trial
 from pose_analysis.video import iter_rgb_frames, open_video
 from pose_analysis.windows import sliding_windows
 
 VIDEOS_DIR = Path("data/videos")
 LANDMARKS_DIR = Path("data/landmarks")
 _VIDEO_SUFFIXES = (".mp4", ".mov", ".avi", ".mkv")
+_SCORING_ACTIONS = {"jump": Action.HORIZONTAL_JUMP}
 
 
 def clip_stem(name: str) -> str:
@@ -88,11 +90,23 @@ def main(argv: list[str] | None = None) -> int:
     overlay_cmd.add_argument("--window-size", type=int, default=45)
     overlay_cmd.add_argument("--stride", type=int, default=15)
 
+    score_cmd = sub.add_parser("score", help="Score one extracted trial with the CNN or Jev.")
+    score_cmd.add_argument("action", help="Relative folder under data/landmarks, such as Jump/Jump-01.")
+    score_cmd.add_argument("source", help="Clip name or a JSONL path.")
+    score_cmd.add_argument(
+        "--scorer",
+        choices=("cnn", "jev"),
+        default="cnn",
+        help="cnn reads local weights. jev reads TYPESAFE_API_KEY from the environment.",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "extract":
         return _extract(args)
     if args.command == "analyze":
         return _analyze(args)
+    if args.command == "score":
+        return _score(args)
     return _overlay(args)
 
 
@@ -123,6 +137,43 @@ def _analyze(args) -> int:
         return 0
     for item in results:
         print(json.dumps(item.to_dict()))
+    return 0
+
+
+def scoring_action(folder: str) -> Action:
+    name = action_path(folder).parts[0].lower()
+    try:
+        return _SCORING_ACTIONS[name]
+    except KeyError as exc:
+        raise SystemExit(f"no scorer for {folder}") from exc
+
+
+def _trial_frames(action: str, source: str):
+    direct = Path(source)
+    if direct.suffix.lower() == ".jsonl" and direct.is_file():
+        return read_jsonl(direct)
+    path = landmark_path(action, source)
+    if not path.is_file():
+        raise SystemExit(f"landmarks not found: {path}")
+    return read_jsonl(path)
+
+
+def _score(args) -> int:
+    result = score_trial(
+        scoring_action(args.action),
+        _trial_frames(args.action, args.source),
+        scorer=args.scorer,
+    )
+    print(
+        json.dumps(
+            {
+                "status": result.status.value,
+                "scores": None if result.scores is None else list(result.scores),
+                "probabilities": None if result.probabilities is None else list(result.probabilities),
+                "trial_score": result.trial_score,
+            }
+        )
+    )
     return 0
 
 
