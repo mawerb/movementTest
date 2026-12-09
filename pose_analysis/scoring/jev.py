@@ -24,9 +24,11 @@ from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, frame_
 
 LEGEND = (
     "64 evenly sampled frames from one trial. "
+    "Each frame is 24 numbers, x then y, for left_shoulder, right_shoulder, "
+    "left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, "
+    "left_knee, right_knee, left_ankle, right_ankle. "
     "Coordinates are pose space: hip midpoint at the origin, y up, divided by torso length. "
-    "A missing frame has no joint positions. "
-    "Joints are left and right shoulder, elbow, wrist, hip, knee, and ankle."
+    "A missing frame is null."
 )
 
 HEADINGS = (
@@ -64,11 +66,15 @@ def camera_heading(perspective: int | None) -> str:
     return HEADINGS[perspective]
 
 
-def _frame_object(frame) -> dict:
+def _frame_object(frame) -> list[float] | None:
     if not frame_is_usable(frame.landmarks):
-        return {"missing": True}
+        return None
     posed = normalize_landmarks(frame.landmarks)
-    return {name: {"x": posed[index].x, "y": posed[index].y} for name, index in _JOINTS}
+    numbers = []
+    for _name, index in _JOINTS:
+        numbers.append(round(posed[index].x, 3))
+        numbers.append(round(posed[index].y, 3))
+    return numbers
 
 
 def build_state(frames, perspective: int | None) -> dict:
@@ -108,7 +114,7 @@ def post_systemone(body: dict) -> dict:
         raise RuntimeError("TYPESAFE_API_KEY is not set")
     req = request.Request(
         _ENDPOINT,
-        data=json.dumps(body).encode(),
+        data=json.dumps(body, separators=(",", ":")).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
         method="POST",
     )

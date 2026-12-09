@@ -1,4 +1,5 @@
 import io
+import json
 from email.message import Message
 from urllib.error import HTTPError, URLError
 
@@ -12,22 +13,6 @@ from pose_analysis.scoring.criteria import criteria_for
 from pose_analysis.scoring.jev import build_questions, build_state, post_systemone, score_with_jev
 from pose_analysis.scoring.route import score_trial
 from tests.poses import standing_pose
-
-_JOINT_NAMES = {
-    "left_shoulder",
-    "right_shoulder",
-    "left_elbow",
-    "right_elbow",
-    "left_wrist",
-    "right_wrist",
-    "left_hip",
-    "right_hip",
-    "left_knee",
-    "right_knee",
-    "left_ankle",
-    "right_ankle",
-}
-
 
 def _clip(count: int, missing_at: set[int]) -> list[FrameRecord]:
     blank = tuple(Landmark(0.0, 0.0, 0.0, 0.0) for _ in range(NUM_LANDMARKS))
@@ -44,27 +29,37 @@ def test_state_names_the_pose_space_joints():
     assert state["camera_heading"] == "north"
     assert state["legend"] == (
         "64 evenly sampled frames from one trial. "
+        "Each frame is 24 numbers, x then y, for left_shoulder, right_shoulder, "
+        "left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, "
+        "left_knee, right_knee, left_ankle, right_ankle. "
         "Coordinates are pose space: hip midpoint at the origin, y up, divided by torso length. "
-        "A missing frame has no joint positions. "
-        "Joints are left and right shoulder, elbow, wrist, hip, knee, and ankle."
+        "A missing frame is null."
     )
     assert len(state["frames"]) == 64
-    assert set(state["frames"][0]) == _JOINT_NAMES
-    assert state["frames"][0]["left_shoulder"] == {
-        "x": posed[LEFT_SHOULDER].x,
-        "y": posed[LEFT_SHOULDER].y,
-    }
-    assert state["frames"][0]["right_ankle"] == {
-        "x": posed[RIGHT_ANKLE].x,
-        "y": posed[RIGHT_ANKLE].y,
-    }
+    frame = state["frames"][0]
+    assert len(frame) == 24
+    assert frame[0] == round(posed[LEFT_SHOULDER].x, 3)
+    assert frame[1] == round(posed[LEFT_SHOULDER].y, 3)
+    assert frame[-2] == round(posed[RIGHT_ANKLE].x, 3)
+    assert frame[-1] == round(posed[RIGHT_ANKLE].y, 3)
 
 
 def test_missing_frame_keeps_its_place():
     state = build_state(_clip(4, {0}), None)
     assert state["camera_heading"] == "unknown"
-    assert state["frames"][0] == {"missing": True}
-    assert "left_shoulder" in state["frames"][-1]
+    assert state["frames"][0] is None
+    assert len(state["frames"][-1]) == 24
+
+
+def test_full_trial_state_fits_the_question_context():
+    state = build_state(_clip(80, set()), None)
+    body = {
+        "model": "jev-1.14.0",
+        "state": state,
+        "questions": build_questions(criteria_for(Action.HORIZONTAL_JUMP)),
+    }
+    raw = json.dumps(body, separators=(",", ":"))
+    assert len(raw) < 20000
 
 
 def test_perspective_outside_zero_to_seven_is_refused():
