@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     score_cmd.add_argument("action", help="Relative folder under data/landmarks, such as Jump/Jump-01.")
     score_cmd.add_argument("source", help="Clip name or a JSONL path.")
     score_cmd.add_argument("--trimmed-trial", action="store_true", help="Confirm the input contains exactly one trimmed trial.")
+    score_cmd.add_argument("--perspective", type=int, choices=range(8), help="Camera heading code 0–7; omit if unknown.")
     score_cmd.add_argument(
         "--scorer",
         choices=("cnn", "jev"),
@@ -166,6 +167,7 @@ def _score(args) -> int:
         scoring_action(args.action),
         _trial_frames(args.action, args.source),
         scorer=args.scorer,
+        perspective=args.perspective,
     )
     print(
         json.dumps(

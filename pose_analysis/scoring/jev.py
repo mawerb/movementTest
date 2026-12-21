@@ -1,4 +1,5 @@
 import json
+import math
 import os
 from urllib import error, request
 
@@ -153,9 +154,13 @@ def probabilities_from_response(payload: dict) -> tuple[float, float, float, flo
     values = []
     for key in _KEYS:
         answer = answers.get(key)
+        if isinstance(answer, dict) and answer.get("type") != "noul":
+            raise RuntimeError(f"Jev request failed: {key} answer type is not noul")
         noul = answer.get("noul") if isinstance(answer, dict) else None
         if type(noul) not in (int, float):
             raise RuntimeError(f"Jev request failed: {key} noul is not a number")
+        if not 0 <= noul <= 1 or not math.isfinite(noul):
+            raise RuntimeError(f"Jev request failed: {key} noul must be finite and between 0 and 1")
         values.append(float(noul))
     return tuple(values)  # type: ignore[return-value]
 

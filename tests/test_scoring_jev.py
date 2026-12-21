@@ -324,3 +324,18 @@ def test_state_retains_translation_and_marks_hidden_joints():
     state = build_state(frames, None)
     assert state['frames'][-1]['joints'][11] is None
     assert state['frames'][0]['hip_center'] != state['frames'][-1]['hip_center']
+
+
+@pytest.mark.parametrize('value', [-0.01, 1.01, float('nan'), float('inf'), float('-inf')])
+def test_invalid_probability_is_rejected(value):
+    from pose_analysis.scoring.jev import probabilities_from_response
+    with pytest.raises(RuntimeError, match='criterion_1'):
+        probabilities_from_response(_answers((value, 0.5, 0.8, 0.9)))
+
+
+def test_wrong_answer_type_is_rejected():
+    from pose_analysis.scoring.jev import probabilities_from_response
+    payload = _answers((0.2, 0.5, 0.8, 0.9))
+    payload['answers']['criterion_1']['type'] = 'choice'
+    with pytest.raises(RuntimeError, match='criterion_1'):
+        probabilities_from_response(payload)

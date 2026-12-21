@@ -171,3 +171,24 @@ def test_score_requires_explicit_trimmed_trial_confirmation(tmp_path, monkeypatc
     _write_jump_landmarks(tmp_path)
     with pytest.raises(SystemExit, match="trimmed"):
         main(["score", "Jump/Jump-01", "01_Jump-1"])
+
+
+@pytest.mark.parametrize('scorer', ['cnn', 'jev'])
+def test_score_passes_perspective_to_scorer(tmp_path, monkeypatch, scorer):
+    from main import main
+    from pose_analysis.scoring.actions import TrialScore, TrialStatus
+    monkeypatch.chdir(tmp_path)
+    _write_jump_landmarks(tmp_path)
+    seen = {}
+    def fake_score(action, frames, **kwargs):
+        seen.update(kwargs)
+        return TrialScore(status=TrialStatus.UNCERTAIN, scores=None, probabilities=None, trial_score=None)
+    monkeypatch.setattr('main.score_trial', fake_score)
+    assert main(['score', 'Jump/Jump-01', '01_Jump-1', '--trimmed-trial', '--scorer', scorer, '--perspective', '6']) == 0
+    assert seen['perspective'] == 6
+
+
+def test_score_rejects_invalid_perspective():
+    from main import main
+    with pytest.raises(SystemExit):
+        main(['score', 'Jump/Jump-01', '01_Jump-1', '--trimmed-trial', '--perspective', '8'])
