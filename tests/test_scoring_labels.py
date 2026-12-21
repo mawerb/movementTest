@@ -82,3 +82,10 @@ def test_split_keeps_both_trials_of_a_child_together():
     assert [row.video_name for row in train] == ["02 Jump"]
     assert trial_gold(test[0], 1)[0] == 1
     assert trial_gold(test[0], 2)[0] == 0
+
+
+def test_assessor_rows_merge_trial_metadata_individually():
+    from pose_analysis.scoring.labels import import_label_csv
+    rows = import_label_csv('video_name,trial_1_file,trial_2_file,trial_1_perspective,trial_2_perspective\nchild,first,,1,\nchild,,second,,2\n')
+    assert rows[0].trial_files == ('first', 'second')
+    assert rows[0].perspectives == (1, 2)
