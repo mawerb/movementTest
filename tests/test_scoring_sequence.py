@@ -57,3 +57,13 @@ def test_trial_tensor_repeats_the_camera_heading_on_every_frame():
     tensor = trial_tensor(_frames(4, set()), perspective=0)
     assert np.allclose(tensor[25], 1.0)
     assert np.allclose(tensor[26], 0.0)
+
+
+def test_invisible_limb_makes_frame_unusable():
+    from pose_analysis.scoring.sequence import frame_is_usable
+    from pose_analysis.landmarks import LEFT_WRIST
+    from pose_analysis.records import Landmark
+    from tests.poses import standing_pose
+    points = list(standing_pose())
+    points[LEFT_WRIST] = Landmark(0, 0, 0, 0)
+    assert not frame_is_usable(points)

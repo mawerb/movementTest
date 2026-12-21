@@ -20,15 +20,13 @@ from pose_analysis.landmarks import (
 from pose_analysis.scoring.actions import TrialScore, TrialStatus
 from pose_analysis.scoring.criteria import criteria_for
 from pose_analysis.scoring.jump_net import decide
-from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, frame_is_usable, missing_fraction
+from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, missing_fraction
 
 LEGEND = (
-    "64 evenly sampled frames from one trial. "
-    "Each frame is 24 numbers, x then y, for left_shoulder, right_shoulder, "
-    "left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, "
-    "left_knee, right_knee, left_ankle, right_ankle. "
-    "Coordinates are pose space: hip midpoint at the origin, y up, divided by torso length. "
-    "A missing frame is null."
+    "64 evenly sampled trial frames. joints contains pose-space x,y: hip midpoint "
+    "at origin, y up, scaled by torso length; null means visibility at or below 0.3. "
+    "hip_center is the hip midpoint in normalized image coordinates, x right and y down. "
+    "A null frame has no usable pose."
 )
 
 HEADINGS = (
@@ -66,15 +64,20 @@ def camera_heading(perspective: int | None) -> str:
     return HEADINGS[perspective]
 
 
-def _frame_object(frame) -> list[float] | None:
-    if not frame_is_usable(frame.landmarks):
+def _frame_object(frame) -> dict | None:
+    if not all(frame.landmarks[index].visibility > 0.3 for index in
+               (LEFT_HIP, RIGHT_HIP, LEFT_SHOULDER, RIGHT_SHOULDER)):
         return None
     posed = normalize_landmarks(frame.landmarks)
-    numbers = []
-    for _name, index in _JOINTS:
-        numbers.append(round(posed[index].x, 3))
-        numbers.append(round(posed[index].y, 3))
-    return numbers
+    left, right = frame.landmarks[LEFT_HIP], frame.landmarks[RIGHT_HIP]
+    return {
+        "hip_center": [round((left.x + right.x) / 2, 3), round((left.y + right.y) / 2, 3)],
+        "joints": {
+            name: [round(posed[index].x, 3), round(posed[index].y, 3)]
+            if frame.landmarks[index].visibility > 0.3 else None
+            for name, index in _JOINTS
+        },
+    }
 
 
 def build_state(frames, perspective: int | None) -> dict:

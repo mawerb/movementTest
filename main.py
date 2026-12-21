@@ -93,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     score_cmd = sub.add_parser("score", help="Score one extracted trial with the CNN or Jev.")
     score_cmd.add_argument("action", help="Relative folder under data/landmarks, such as Jump/Jump-01.")
     score_cmd.add_argument("source", help="Clip name or a JSONL path.")
+    score_cmd.add_argument("--trimmed-trial", action="store_true", help="Confirm the input contains exactly one trimmed trial.")
     score_cmd.add_argument(
         "--scorer",
         choices=("cnn", "jev"),
@@ -159,6 +160,8 @@ def _trial_frames(action: str, source: str):
 
 
 def _score(args) -> int:
+    if not args.trimmed_trial:
+        raise SystemExit("score requires --trimmed-trial: input must contain exactly one trimmed trial")
     result = score_trial(
         scoring_action(args.action),
         _trial_frames(args.action, args.source),

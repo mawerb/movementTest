@@ -46,7 +46,7 @@ _REQUIRED = (LEFT_HIP, RIGHT_HIP, LEFT_SHOULDER, RIGHT_SHOULDER)
 
 
 def frame_is_usable(landmarks: Sequence[Landmark]) -> bool:
-    return all(landmarks[index].visibility > _VISIBILITY for index in _REQUIRED)
+    return all(landmarks[index].visibility > _VISIBILITY for index in _BODY_JOINTS)
 
 
 def missing_fraction(frames: Sequence[FrameRecord]) -> float:

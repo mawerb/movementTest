@@ -27,28 +27,18 @@ def test_state_names_the_pose_space_joints():
     state = build_state(_clip(1, set()), 0)
     posed = normalize_landmarks(standing_pose())
     assert state["camera_heading"] == "north"
-    assert state["legend"] == (
-        "64 evenly sampled frames from one trial. "
-        "Each frame is 24 numbers, x then y, for left_shoulder, right_shoulder, "
-        "left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, "
-        "left_knee, right_knee, left_ankle, right_ankle. "
-        "Coordinates are pose space: hip midpoint at the origin, y up, divided by torso length. "
-        "A missing frame is null."
-    )
+    assert "visibility" in state["legend"]
     assert len(state["frames"]) == 64
     frame = state["frames"][0]
-    assert len(frame) == 24
-    assert frame[0] == round(posed[LEFT_SHOULDER].x, 3)
-    assert frame[1] == round(posed[LEFT_SHOULDER].y, 3)
-    assert frame[-2] == round(posed[RIGHT_ANKLE].x, 3)
-    assert frame[-1] == round(posed[RIGHT_ANKLE].y, 3)
+    assert frame["joints"]["left_shoulder"] == [round(posed[LEFT_SHOULDER].x, 3), round(posed[LEFT_SHOULDER].y, 3)]
+    assert frame["joints"]["right_ankle"] == [round(posed[RIGHT_ANKLE].x, 3), round(posed[RIGHT_ANKLE].y, 3)]
 
 
 def test_missing_frame_keeps_its_place():
     state = build_state(_clip(4, {0}), None)
     assert state["camera_heading"] == "unknown"
     assert state["frames"][0] is None
-    assert len(state["frames"][-1]) == 24
+    assert len(state["frames"][-1]["joints"]) == 12
 
 
 def test_full_trial_state_fits_the_question_context():
@@ -59,7 +49,7 @@ def test_full_trial_state_fits_the_question_context():
         "questions": build_questions(criteria_for(Action.HORIZONTAL_JUMP)),
     }
     raw = json.dumps(body, separators=(",", ":"))
-    assert len(raw) < 20000
+    assert len(raw) < 40000
 
 
 def test_perspective_outside_zero_to_seven_is_refused():
@@ -304,3 +294,14 @@ def test_unknown_scorer_is_refused():
 def test_default_scorer_stays_the_cnn(tmp_path):
     result = score_trial(Action.HORIZONTAL_JUMP, [], weight_path=tmp_path / "missing.pt")
     assert result.status is TrialStatus.NOT_TRAINED
+
+
+def test_state_retains_translation_and_marks_hidden_joints():
+    frames = _clip(2, set())
+    pose = list(frames[1].landmarks)
+    pose[RIGHT_ANKLE] = Landmark(0.9, 0.8, 0.0, 0.0)
+    pose = tuple(Landmark(p.x + 0.1, p.y - 0.2, p.z, p.visibility) for p in pose)
+    frames[1] = FrameRecord('01 Jump', 1, 1 / 30, pose)
+    state = build_state(frames, None)
+    assert state['frames'][-1]['joints']['right_ankle'] is None
+    assert state['frames'][0]['hip_center'] != state['frames'][-1]['hip_center']

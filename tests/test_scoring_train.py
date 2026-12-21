@@ -26,6 +26,7 @@ def test_collect_examples_copies_camera_perspective_onto_the_tensor(tmp_path):
         [[1, 0, 1, 0, 0, 0, 0, 0]],
         ("Jump/Jump-01/Jump-1", None),
         perspectives=(0, None),
+        trial_times=((0, 1), None),
     )
     examples, _skipped = collect_examples([row], tmp_path)
     assert np.allclose(examples[0].tensor[25], 1.0)
@@ -41,6 +42,7 @@ def test_collect_examples_skips_a_mostly_missing_trial(tmp_path):
         "01 Jump",
         [[1, 0, 1, 0, 0, 0, 0, 0]],
         ("Jump/Jump-01/Jump-1", "Jump/Jump-01/Jump-2"),
+        trial_times=((0, 1), (0, 1)),
     )
     examples, skipped = collect_examples([row], tmp_path)
     assert [example.trial for example in examples] == [1]
@@ -57,3 +59,12 @@ def test_train_jump_fits_one_repeated_label():
     with torch.no_grad():
         probabilities = net(torch.from_numpy(tensor).unsqueeze(0)).squeeze(0).tolist()
     assert decide(probabilities) == (1, 0, 1, 0)
+
+
+def test_training_collection_requires_trial_timing(tmp_path):
+    from pose_analysis.scoring.labels import label_row
+    from pose_analysis.scoring.train import collect_examples
+    row = label_row('child', [[1] * 8], trial_files=('clip', None))
+    examples, skipped = collect_examples([row], tmp_path)
+    assert not examples
+    assert any('trial timing' in reason for reason in skipped)

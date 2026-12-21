@@ -46,11 +46,15 @@ def collect_examples(
             if all(mark is None for mark in gold):
                 skipped.append(f"{label}: no gold")
                 continue
+            window = row.trial_times[trial - 1]
+            if window is None:
+                skipped.append(f"{label}: no trial timing")
+                continue
             path = landmarks_dir / f"{filename}.jsonl"
             if not path.is_file():
                 skipped.append(f"{label}: landmarks not found: {path}")
                 continue
-            frames = read_jsonl(path)
+            frames = [frame for frame in read_jsonl(path) if window[0] <= frame.timestamp <= window[1]]
             missing = missing_fraction(frames)
             if missing > 0.5:
                 skipped.append(f"{label} {filename}: missing fraction {missing:.2f}")

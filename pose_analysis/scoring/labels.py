@@ -33,6 +33,7 @@ class JumpLabelRow:
     trial_files: tuple[str | None, str | None]
     perspectives: tuple[int | None, int | None]
     jump_total: int | None
+    trial_times: tuple[tuple[float, float] | None, tuple[float, float] | None] = (None, None)
 
 
 def label_row(
@@ -40,6 +41,7 @@ def label_row(
     assessor_marks: Sequence[Sequence[int | None]],
     trial_files: tuple[str | None, str | None] = (None, None),
     perspectives: tuple[int | None, int | None] = (None, None),
+    trial_times: tuple[tuple[float, float] | None, tuple[float, float] | None] = (None, None),
 ) -> JumpLabelRow:
     stored = tuple(tuple(marks) for marks in assessor_marks)
     for marks in stored:
@@ -61,6 +63,7 @@ def label_row(
         trial_files=trial_files,
         perspectives=perspectives,
         jump_total=total,
+        trial_times=trial_times,
     )
 
 
@@ -91,6 +94,7 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
     grouped: dict[str, list[tuple[int | None, ...]]] = defaultdict(list)
     files: dict[str, tuple[str | None, str | None]] = {}
     perspectives: dict[str, tuple[int | None, int | None]] = {}
+    times: dict[str, tuple[tuple[float, float] | None, tuple[float, float] | None]] = {}
     order: list[str] = []
     for raw in reader:
         name = raw["video_name"].strip()
@@ -102,22 +106,44 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
             _filename(raw.get("trial_2_file")),
         )
         if any(trial_files):
-            files[name] = trial_files
+            files[name] = _merge(files.get(name, (None, None)), trial_files)
         headings = (
             _perspective(raw.get("trial_1_perspective")),
             _perspective(raw.get("trial_2_perspective")),
         )
         if any(code is not None for code in headings):
-            perspectives[name] = headings
+            perspectives[name] = _merge(perspectives.get(name, (None, None)), headings)
+        windows = tuple(_window(raw.get(f'trial_{i}_start'), raw.get(f'trial_{i}_end')) for i in (1, 2))
+        times[name] = _merge(times.get(name, (None, None)), windows)
     return tuple(
         label_row(
             name,
             grouped[name],
             files.get(name, (None, None)),
             perspectives.get(name, (None, None)),
+            times.get(name, (None, None)),
         )
         for name in order
     )
+
+
+def _merge(old, new):
+    for previous, current in zip(old, new):
+        if previous is not None and current is not None and previous != current:
+            raise ValueError('conflicting trial metadata')
+    return tuple(current if current is not None else previous for previous, current in zip(old, new))
+
+
+def _window(start, end):
+    start, end = (value.strip() if value else '' for value in (start, end))
+    if not start and not end:
+        return None
+    if not start or not end:
+        raise ValueError('trial timing requires start and end')
+    bounds = (float(start), float(end))
+    if not (0 <= bounds[0] < bounds[1]):
+        raise ValueError('invalid trial timing')
+    return bounds
 
 
 def _cell(value: str | None) -> int | None:

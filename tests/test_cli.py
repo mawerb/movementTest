@@ -114,7 +114,7 @@ def test_score_defaults_to_the_cnn(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     _write_jump_landmarks(tmp_path)
 
-    assert main(["score", "Jump/Jump-01", "01_Jump-1"]) == 0
+    assert main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "not_trained"
     assert payload["scores"] is None
@@ -139,7 +139,7 @@ def test_score_jev_posts_the_trial(tmp_path, monkeypatch, capsys):
         },
     )
 
-    assert main(["score", "Jump/Jump-01", "01_Jump-1", "--scorer", "jev"]) == 0
+    assert main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial", "--scorer", "jev"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "scored"
     assert payload["scores"] == [0, 0, 1, 1]
@@ -154,7 +154,7 @@ def test_score_jev_requires_the_api_key(tmp_path, monkeypatch):
     _write_jump_landmarks(tmp_path)
 
     with pytest.raises(RuntimeError, match="TYPESAFE_API_KEY is not set"):
-        main(["score", "Jump/Jump-01", "01_Jump-1", "--scorer", "jev"])
+        main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial", "--scorer", "jev"])
 
 
 def test_score_rejects_an_unknown_scorer(capsys):
@@ -163,3 +163,11 @@ def test_score_rejects_an_unknown_scorer(capsys):
     with pytest.raises(SystemExit):
         main(["score", "Jump/Jump-01", "01_Jump-1", "--scorer", "pose"])
     assert "choose from cnn, jev" in capsys.readouterr().err
+
+
+def test_score_requires_explicit_trimmed_trial_confirmation(tmp_path, monkeypatch):
+    from main import main
+    monkeypatch.chdir(tmp_path)
+    _write_jump_landmarks(tmp_path)
+    with pytest.raises(SystemExit, match="trimmed"):
+        main(["score", "Jump/Jump-01", "01_Jump-1"])
