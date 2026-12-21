@@ -4,7 +4,7 @@ import torch
 
 from pose_analysis.scoring.actions import Action, TrialScore, TrialStatus
 from pose_analysis.scoring.jump_net import HorizontalJumpNet, decide
-from pose_analysis.scoring.sequence import missing_fraction, trial_tensor
+from pose_analysis.scoring.sequence import PREPROCESSING_VERSION, missing_fraction, trial_tensor
 
 WEIGHT_PATH = Path("models/horizontal_jump_cnn.pt")
 
@@ -20,7 +20,10 @@ def score_trial(
     if missing_fraction(frames) > 0.5:
         return _empty(TrialStatus.UNCERTAIN)
     net = HorizontalJumpNet()
-    net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(checkpoint, dict) or checkpoint.get("preprocessing_version") != PREPROCESSING_VERSION or "state_dict" not in checkpoint:
+        raise ValueError("incompatible checkpoint preprocessing; retrain with trial timing labels")
+    net.load_state_dict(checkpoint["state_dict"])
     net.eval()
     features = torch.from_numpy(trial_tensor(frames, perspective)).unsqueeze(0)
     with torch.no_grad():

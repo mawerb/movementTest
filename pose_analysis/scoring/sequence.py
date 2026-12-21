@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+PREPROCESSING_VERSION = 2
+
 from collections.abc import Sequence
 
 import numpy as np
