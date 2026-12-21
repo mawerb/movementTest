@@ -75,8 +75,8 @@ def test_import_label_csv_keeps_trial_filenames_when_present():
 
 
 def test_split_keeps_both_trials_of_a_child_together():
-    first = label_row("01 Jump", [[1, 0, 1, 0, 1, 0, 1, 0]])
-    second = label_row("02 Jump", [[0, 0, 0, 0, 0, 0, 0, 0]])
+    first = label_row("01 Jump", [[1, 0, 1, 0, 1, 0, 1, 0]], participant_id="01 Jump")
+    second = label_row("02 Jump", [[0, 0, 0, 0, 0, 0, 0, 0]], participant_id="02 Jump")
     train, test = split_by_child([first, second], {"01 Jump"})
     assert [row.video_name for row in test] == ["01 Jump"]
     assert [row.video_name for row in train] == ["02 Jump"]
@@ -89,3 +89,22 @@ def test_assessor_rows_merge_trial_metadata_individually():
     rows = import_label_csv('video_name,trial_1_file,trial_2_file,trial_1_perspective,trial_2_perspective\nchild,first,,1,\nchild,,second,,2\n')
     assert rows[0].trial_files == ('first', 'second')
     assert rows[0].perspectives == (1, 2)
+
+
+def test_split_groups_multiple_videos_by_participant():
+    import pytest
+    rows = import_label_csv('video_name,participant_id\na,child1\nb,child1\nc,child2\n')
+    train, test = split_by_child(rows, {'child1'})
+    assert [r.video_name for r in test] == ['a', 'b']
+    assert [r.video_name for r in train] == ['c']
+    with pytest.raises(ValueError, match='participant'):
+        split_by_child(import_label_csv('video_name\na\n'), {'child1'})
+
+
+def test_participant_conflicts_and_unknown_holdouts_are_rejected():
+    import pytest
+    with pytest.raises(ValueError, match='conflicting participant'):
+        import_label_csv('video_name,participant_id\na,child1\na,child2\n')
+    rows = import_label_csv('video_name,participant_id\na,child1\n')
+    with pytest.raises(ValueError, match='holdout'):
+        split_by_child(rows, {'child2'})

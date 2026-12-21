@@ -42,7 +42,7 @@ def _save_known_net(path):
             parameter.zero_()
         net.head.bias.copy_(torch.tensor([0.0, 0.0, 2.0, -2.0]))
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"preprocessing_version": 2, "state_dict": net.state_dict()}, path)
+    torch.save({"preprocessing_version": 3, "state_dict": net.state_dict()}, path)
 
 
 def test_too_many_missing_frames_are_uncertain(tmp_path):
