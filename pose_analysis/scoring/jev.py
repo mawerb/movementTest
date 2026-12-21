@@ -20,7 +20,7 @@ from pose_analysis.landmarks import (
 from pose_analysis.scoring.actions import TrialScore, TrialStatus
 from pose_analysis.scoring.criteria import criteria_for
 from pose_analysis.scoring.jump_net import decide
-from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, missing_fraction
+from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, frame_is_usable
 
 LEGEND = (
     "64 evenly sampled trial frames. joints is an array ordered by joint_order, "
@@ -163,7 +163,7 @@ def probabilities_from_response(payload: dict) -> tuple[float, float, float, flo
 def score_with_jev(action, frames, perspective: int | None = None) -> TrialScore:
     criteria = criteria_for(action)
     camera_heading(perspective)
-    if missing_fraction(frames) > 0.5:
+    if not frames or any(not frame_is_usable(frame.landmarks) for frame in frames):
         return TrialScore(status=TrialStatus.UNCERTAIN, scores=None, probabilities=None, trial_score=None)
     body = {
         "model": _MODEL,

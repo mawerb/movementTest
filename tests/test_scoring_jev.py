@@ -144,6 +144,23 @@ def test_empty_trial_is_uncertain(monkeypatch):
     assert result.status is TrialStatus.UNCERTAIN
 
 
+@pytest.mark.parametrize("visibility", [0.0, 0.3])
+def test_one_hidden_joint_in_unsampled_frame_rejects_whole_trial(monkeypatch, visibility):
+    from pose_analysis.scoring.sequence import _sample_indices
+
+    frames = _clip(100, set())
+    index = next(i for i in range(len(frames)) if i not in _sample_indices(len(frames), 64))
+    frame = frames[index]
+    pose = list(frame.landmarks)
+    old = pose[RIGHT_ANKLE]
+    pose[RIGHT_ANKLE] = Landmark(old.x, old.y, old.z, visibility)
+    frames[index] = FrameRecord(frame.video_id, frame.frame_index, frame.timestamp, tuple(pose))
+    monkeypatch.setattr("pose_analysis.scoring.jev.post_systemone", lambda body: pytest.fail("posted"))
+    result = score_with_jev(Action.HORIZONTAL_JUMP, frames)
+    assert result.status is TrialStatus.UNCERTAIN
+    assert (result.scores, result.probabilities, result.trial_score) == (None, None, None)
+
+
 def test_bad_perspective_is_refused_before_post(monkeypatch):
     def fake_post(body):
         raise AssertionError("posted")
