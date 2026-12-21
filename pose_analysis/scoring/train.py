@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +19,6 @@ from pose_analysis.scoring.labels import (
 from pose_analysis.scoring.route import WEIGHT_PATH
 from pose_analysis.scoring.sequence import PREPROCESSING_VERSION, missing_fraction, trial_tensor
 
-HOLDOUT = frozenset({"10 Jump", "12 Jump"})
 LABELS_PATH = Path("data/labels/horizontal_jump.csv")
 LANDMARKS_DIR = Path("data/landmarks")
 
@@ -117,9 +117,13 @@ def criterion_matches(state: dict, examples: Sequence[JumpExample]) -> tuple[int
     return correct, total
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--holdout', action='append', required=True, help='Participant ID reserved for evaluation; repeat for multiple participants')
+    args = parser.parse_args(argv)
+    holdout = set(args.holdout)
     rows = import_label_csv(LABELS_PATH.read_text())
-    train_rows, test_rows = split_by_child(rows, set(HOLDOUT))
+    train_rows, test_rows = split_by_child(rows, holdout)
     train_examples, train_skipped = collect_examples(train_rows, LANDMARKS_DIR)
     test_examples, test_skipped = collect_examples(test_rows, LANDMARKS_DIR)
     for line in (*train_skipped, *test_skipped):
@@ -128,7 +132,7 @@ def main() -> int:
     WEIGHT_PATH.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"preprocessing_version": PREPROCESSING_VERSION, "state_dict": state}, WEIGHT_PATH)
     print(f"wrote {WEIGHT_PATH}")
-    print(f"holdout: {', '.join(sorted(HOLDOUT))}")
+    print(f"holdout: {', '.join(sorted(holdout))}")
     _report("train", state, train_examples)
     _report("test", state, test_examples)
     return 0

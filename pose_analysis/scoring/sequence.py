@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-PREPROCESSING_VERSION = 2
+PREPROCESSING_VERSION = 3
 
 from collections.abc import Sequence
 
@@ -24,7 +24,7 @@ from pose_analysis.landmarks import (
 from pose_analysis.records import FrameRecord, Landmark
 
 SAMPLE_COUNT = 64
-BODY_CHANNELS = 25
+BODY_CHANNELS = 27
 # 0 north, then northwest, west, southwest, south, southeast, east, northeast.
 PERSPECTIVE_COUNT = 8
 PERSPECTIVE_CHANNELS = 2
@@ -86,6 +86,8 @@ def _frame_row(landmarks: Sequence[Landmark]) -> np.ndarray:
         row[24] = 1.0
         return row
     posed = normalize_landmarks(landmarks)
+    row[25] = (landmarks[LEFT_HIP].x + landmarks[RIGHT_HIP].x) / 2
+    row[26] = (landmarks[LEFT_HIP].y + landmarks[RIGHT_HIP].y) / 2
     cursor = 0
     for index in _BODY_JOINTS:
         row[cursor] = posed[index].x

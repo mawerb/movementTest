@@ -29,8 +29,8 @@ def test_collect_examples_copies_camera_perspective_onto_the_tensor(tmp_path):
         trial_times=((0, 0.1), None),
     )
     examples, _skipped = collect_examples([row], tmp_path)
-    assert np.allclose(examples[0].tensor[25], 1.0)
-    assert np.allclose(examples[0].tensor[26], 0.0)
+    assert np.allclose(examples[0].tensor[27], 1.0)
+    assert np.allclose(examples[0].tensor[28], 0.0)
 
 
 def test_collect_examples_skips_a_mostly_missing_trial(tmp_path):
@@ -51,7 +51,7 @@ def test_collect_examples_skips_a_mostly_missing_trial(tmp_path):
 
 
 def test_train_jump_fits_one_repeated_label():
-    tensor = np.zeros((27, 64), dtype=np.float32)
+    tensor = np.zeros((29, 64), dtype=np.float32)
     state = train_jump([(tensor, (1, 0, 1, 0))] * 4, epochs=40, lr=0.05, seed=0)
     net = HorizontalJumpNet()
     net.load_state_dict(state)

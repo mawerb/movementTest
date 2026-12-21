@@ -34,6 +34,7 @@ class JumpLabelRow:
     perspectives: tuple[int | None, int | None]
     jump_total: int | None
     trial_times: tuple[tuple[float, float] | None, tuple[float, float] | None] = (None, None)
+    participant_id: str | None = None
 
 
 def label_row(
@@ -42,6 +43,7 @@ def label_row(
     trial_files: tuple[str | None, str | None] = (None, None),
     perspectives: tuple[int | None, int | None] = (None, None),
     trial_times: tuple[tuple[float, float] | None, tuple[float, float] | None] = (None, None),
+    participant_id: str | None = None,
 ) -> JumpLabelRow:
     stored = tuple(tuple(marks) for marks in assessor_marks)
     for marks in stored:
@@ -64,14 +66,20 @@ def label_row(
         perspectives=perspectives,
         jump_total=total,
         trial_times=trial_times,
+        participant_id=participant_id,
     )
 
 
 def split_by_child(
     rows: Sequence[JumpLabelRow], holdout: set[str]
 ) -> tuple[tuple[JumpLabelRow, ...], tuple[JumpLabelRow, ...]]:
-    train = tuple(row for row in rows if row.video_name not in holdout)
-    test = tuple(row for row in rows if row.video_name in holdout)
+    if any(not row.participant_id or not row.participant_id.strip() for row in rows):
+        raise ValueError('participant_id is required for every video')
+    unknown = holdout - {row.participant_id for row in rows}
+    if not holdout or unknown:
+        raise ValueError(f'holdout participant IDs missing or unknown: {unknown}')
+    train = tuple(row for row in rows if row.participant_id not in holdout)
+    test = tuple(row for row in rows if row.participant_id in holdout)
     return train, test
 
 
@@ -95,9 +103,15 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
     files: dict[str, tuple[str | None, str | None]] = {}
     perspectives: dict[str, tuple[int | None, int | None]] = {}
     times: dict[str, tuple[tuple[float, float] | None, tuple[float, float] | None]] = {}
+    participants: dict[str, str] = {}
     order: list[str] = []
     for raw in reader:
         name = raw["video_name"].strip()
+        participant = (raw.get('participant_id') or '').strip()
+        if participant:
+            if name in participants and participants[name] != participant:
+                raise ValueError(f'conflicting participant_id for {name}')
+            participants[name] = participant
         if name not in grouped:
             order.append(name)
         grouped[name].append(tuple(_cell(raw.get(column)) for column in JUMP_COLUMNS))
@@ -122,6 +136,7 @@ def import_label_csv(text: str) -> tuple[JumpLabelRow, ...]:
             files.get(name, (None, None)),
             perspectives.get(name, (None, None)),
             times.get(name, (None, None)),
+            participants.get(name),
         )
         for name in order
     )

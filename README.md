@@ -67,10 +67,12 @@ Weights are read from `models/horizontal_jump_cnn.pt`. Until that file is presen
 
 Gold marks come from the assessor sheet in `data/labels/horizontal_jump.csv`. Each cell is the average of the assessors who filled it, and a blank is left out. An average greater than 0.5 becomes 1. Otherwise it becomes 0. A cell nobody scored has no gold mark.
 
-Training reads that file, keeps both trials of one child together, and writes `models/horizontal_jump_cnn.pt`. `10 Jump` and `12 Jump` are the holdout. A row with no clip, and a trial with more than half its frames missing, are left out. The loss uses only criteria that have a gold mark.
+Before training, add `trial_1_start`, `trial_1_end`, `trial_2_start`, and `trial_2_end` columns to the label CSV. Values are seconds from the beginning of the corresponding video; each start and end must bound the labeled trial. The current sheet lacks these times, so training skips those trials until they are supplied. Checkpoints made before preprocessing version 3 must be retrained. The CNN uses image-normalized hip position to retain whole-body motion; camera movement can affect that signal.
+
+Add a `participant_id` column identifying the same child across videos. Training requires an explicit holdout participant ID and keeps all videos from that participant together. It writes `models/horizontal_jump_cnn.pt`. A row with no clip, and a trial with more than half its frames missing, are left out. The loss uses only criteria that have a gold mark.
 
 ```bash
-python -m pose_analysis.scoring.train
+python -m pose_analysis.scoring.train --holdout PARTICIPANT_ID
 ```
 
 ## Tests
