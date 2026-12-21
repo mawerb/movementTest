@@ -28,10 +28,12 @@ def test_state_names_the_pose_space_joints():
     posed = normalize_landmarks(standing_pose())
     assert state["camera_heading"] == "north"
     assert "visibility" in state["legend"]
+    assert state["joint_order"][0] == "left_shoulder"
+    assert state["joint_order"][-1] == "right_ankle"
     assert len(state["frames"]) == 64
     frame = state["frames"][0]
-    assert frame["joints"]["left_shoulder"] == [round(posed[LEFT_SHOULDER].x, 3), round(posed[LEFT_SHOULDER].y, 3)]
-    assert frame["joints"]["right_ankle"] == [round(posed[RIGHT_ANKLE].x, 3), round(posed[RIGHT_ANKLE].y, 3)]
+    assert frame["joints"][0] == [round(posed[LEFT_SHOULDER].x, 3), round(posed[LEFT_SHOULDER].y, 3)]
+    assert frame["joints"][11] == [round(posed[RIGHT_ANKLE].x, 3), round(posed[RIGHT_ANKLE].y, 3)]
 
 
 def test_missing_frame_keeps_its_place():
@@ -303,5 +305,5 @@ def test_state_retains_translation_and_marks_hidden_joints():
     pose = tuple(Landmark(p.x + 0.1, p.y - 0.2, p.z, p.visibility) for p in pose)
     frames[1] = FrameRecord('01 Jump', 1, 1 / 30, pose)
     state = build_state(frames, None)
-    assert state['frames'][-1]['joints']['right_ankle'] is None
+    assert state['frames'][-1]['joints'][11] is None
     assert state['frames'][0]['hip_center'] != state['frames'][-1]['hip_center']

@@ -26,7 +26,7 @@ def test_collect_examples_copies_camera_perspective_onto_the_tensor(tmp_path):
         [[1, 0, 1, 0, 0, 0, 0, 0]],
         ("Jump/Jump-01/Jump-1", None),
         perspectives=(0, None),
-        trial_times=((0, 1), None),
+        trial_times=((0, 0.1), None),
     )
     examples, _skipped = collect_examples([row], tmp_path)
     assert np.allclose(examples[0].tensor[25], 1.0)
@@ -42,7 +42,7 @@ def test_collect_examples_skips_a_mostly_missing_trial(tmp_path):
         "01 Jump",
         [[1, 0, 1, 0, 0, 0, 0, 0]],
         ("Jump/Jump-01/Jump-1", "Jump/Jump-01/Jump-2"),
-        trial_times=((0, 1), (0, 1)),
+        trial_times=((0, 0.1), (0, 0.1)),
     )
     examples, skipped = collect_examples([row], tmp_path)
     assert [example.trial for example in examples] == [1]
@@ -68,3 +68,11 @@ def test_training_collection_requires_trial_timing(tmp_path):
     examples, skipped = collect_examples([row], tmp_path)
     assert not examples
     assert any('trial timing' in reason for reason in skipped)
+
+
+def test_collection_rejects_window_beyond_recording(tmp_path):
+    write_jsonl(tmp_path / "clip.jsonl", _frames(4, set()))
+    row = label_row("child", [[1] * 8], trial_files=("clip", None), trial_times=((0, 1), None))
+    examples, skipped = collect_examples([row], tmp_path)
+    assert not examples
+    assert any("outside recording" in reason for reason in skipped)

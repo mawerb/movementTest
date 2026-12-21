@@ -23,7 +23,8 @@ from pose_analysis.scoring.jump_net import decide
 from pose_analysis.scoring.sequence import SAMPLE_COUNT, _sample_indices, missing_fraction
 
 LEGEND = (
-    "64 evenly sampled trial frames. joints contains pose-space x,y: hip midpoint "
+    "64 evenly sampled trial frames. joints is an array ordered by joint_order, "
+    "containing pose-space x,y: hip midpoint "
     "at origin, y up, scaled by torso length; null means visibility at or below 0.3. "
     "hip_center is the hip midpoint in normalized image coordinates, x right and y down. "
     "A null frame has no usable pose."
@@ -72,11 +73,11 @@ def _frame_object(frame) -> dict | None:
     left, right = frame.landmarks[LEFT_HIP], frame.landmarks[RIGHT_HIP]
     return {
         "hip_center": [round((left.x + right.x) / 2, 3), round((left.y + right.y) / 2, 3)],
-        "joints": {
-            name: [round(posed[index].x, 3), round(posed[index].y, 3)]
+        "joints": [
+             [round(posed[index].x, 3), round(posed[index].y, 3)]
             if frame.landmarks[index].visibility > 0.3 else None
-            for name, index in _JOINTS
-        },
+            for _, index in _JOINTS
+        ],
     }
 
 
@@ -87,6 +88,7 @@ def build_state(frames, perspective: int | None) -> dict:
     return {
         "legend": LEGEND,
         "camera_heading": camera_heading(perspective),
+        "joint_order": [name for name, _ in _JOINTS],
         "frames": sampled,
     }
 

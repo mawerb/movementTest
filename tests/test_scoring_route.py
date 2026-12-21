@@ -42,7 +42,7 @@ def _save_known_net(path):
             parameter.zero_()
         net.head.bias.copy_(torch.tensor([0.0, 0.0, 2.0, -2.0]))
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(net.state_dict(), path)
+    torch.save({"preprocessing_version": 2, "state_dict": net.state_dict()}, path)
 
 
 def test_too_many_missing_frames_are_uncertain(tmp_path):
@@ -63,3 +63,10 @@ def test_scored_trial_sums_the_four_marks(tmp_path):
     assert result.trial_score == 1
     assert result.probabilities is not None
     assert len(result.probabilities) == 4
+
+
+def test_legacy_checkpoint_is_not_loaded(tmp_path):
+    weights = tmp_path / "legacy.pt"
+    torch.save(HorizontalJumpNet().state_dict(), weights)
+    with pytest.raises(ValueError, match="preprocessing"):
+        score_trial(Action.HORIZONTAL_JUMP, _clip(4, set()), weight_path=weights)

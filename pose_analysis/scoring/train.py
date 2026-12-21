@@ -16,7 +16,7 @@ from pose_analysis.scoring.labels import (
     trial_gold,
 )
 from pose_analysis.scoring.route import WEIGHT_PATH
-from pose_analysis.scoring.sequence import missing_fraction, trial_tensor
+from pose_analysis.scoring.sequence import PREPROCESSING_VERSION, missing_fraction, trial_tensor
 
 HOLDOUT = frozenset({"10 Jump", "12 Jump"})
 LABELS_PATH = Path("data/labels/horizontal_jump.csv")
@@ -54,7 +54,14 @@ def collect_examples(
             if not path.is_file():
                 skipped.append(f"{label}: landmarks not found: {path}")
                 continue
-            frames = [frame for frame in read_jsonl(path) if window[0] <= frame.timestamp <= window[1]]
+            recording = read_jsonl(path)
+            timestamps = [frame.timestamp for frame in recording]
+            intervals = [b - a for a, b in zip(timestamps, timestamps[1:]) if b > a]
+            tolerance = float(np.median(intervals)) if intervals else 0.0
+            if not timestamps or window[0] < min(timestamps) - tolerance or window[1] > max(timestamps) + tolerance:
+                skipped.append(f"{label} {filename}: trial window outside recording")
+                continue
+            frames = [frame for frame in recording if window[0] <= frame.timestamp <= window[1]]
             missing = missing_fraction(frames)
             if missing > 0.5:
                 skipped.append(f"{label} {filename}: missing fraction {missing:.2f}")
@@ -119,7 +126,7 @@ def main() -> int:
         print(f"skip {line}")
     state = train_jump([(example.tensor, example.gold) for example in train_examples])
     WEIGHT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(state, WEIGHT_PATH)
+    torch.save({"preprocessing_version": PREPROCESSING_VERSION, "state_dict": state}, WEIGHT_PATH)
     print(f"wrote {WEIGHT_PATH}")
     print(f"holdout: {', '.join(sorted(HOLDOUT))}")
     _report("train", state, train_examples)
