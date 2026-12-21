@@ -26,7 +26,8 @@ Read `spec.md` before changing behavior. This repo is a research pose pipeline, 
 - Tests first for behavior changes. Watch the test fail, then implement.
 - Keep modules small: records, people, subject, features, detect, jumpshot, overlay.
 - Do not train a model until there are trial-level labels with start/end times.
-- Do not add an LLM/VLM as the scorer. Gold labels come from RA TGMD-3 0/1s.
+- Do not replace RA gold labels with a model score. Gold labels come from RA TGMD-3 0/1s.
+- Jev (`scorer="jev"`) is an optional comparison scorer. It never replaces RA gold labels, and the default stays the CNN.
 - After extract/overlay/landmarker changes, re-extract before overlay. Old JSONL will not pick up subject-lock fixes.
 
 ## Subject lock (do not regress)

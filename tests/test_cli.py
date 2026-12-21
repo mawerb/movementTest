@@ -1,4 +1,7 @@
+import json
+
 import cv2
+import pytest
 import numpy as np
 
 from pathlib import Path
@@ -92,3 +95,100 @@ def test_overlay_pairs_video_and_landmarks_by_name(tmp_path, monkeypatch, capsys
     assert main(["overlay", "Jump/Jump-01", "01_Jump-1.avi", "--out", str(out)]) == 0
     assert out.exists()
     assert "wrote 3 overlay frames" in capsys.readouterr().out
+
+
+def _write_jump_landmarks(tmp_path) -> None:
+    frames = [
+        FrameRecord("01 Jump", index, index / 30.0, standing_pose())
+        for index in range(4)
+    ]
+    landmark_dir = tmp_path / "data" / "landmarks" / "Jump" / "Jump-01"
+    landmark_dir.mkdir(parents=True)
+    write_jsonl(landmark_dir / "01_Jump-1.jsonl", frames)
+
+
+def test_score_defaults_to_the_cnn(tmp_path, monkeypatch, capsys):
+    from main import main
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    _write_jump_landmarks(tmp_path)
+
+    assert main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "not_trained"
+    assert payload["scores"] is None
+    assert payload["trial_score"] is None
+
+
+def test_score_jev_posts_the_trial(tmp_path, monkeypatch, capsys):
+    from main import main
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    _write_jump_landmarks(tmp_path)
+    monkeypatch.setattr(
+        "pose_analysis.scoring.jev.post_systemone",
+        lambda body: {
+            "answers": {
+                "criterion_1": {"type": "noul", "noul": 0.2},
+                "criterion_2": {"type": "noul", "noul": 0.5},
+                "criterion_3": {"type": "noul", "noul": 0.8},
+                "criterion_4": {"type": "noul", "noul": 0.9},
+            }
+        },
+    )
+
+    assert main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial", "--scorer", "jev"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "scored"
+    assert payload["scores"] == [0, 0, 1, 1]
+    assert payload["trial_score"] == 2
+
+
+def test_score_jev_requires_the_api_key(tmp_path, monkeypatch):
+    from main import main
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    _write_jump_landmarks(tmp_path)
+
+    with pytest.raises(RuntimeError, match="TYPESAFE_API_KEY is not set"):
+        main(["score", "Jump/Jump-01", "01_Jump-1", "--trimmed-trial", "--scorer", "jev"])
+
+
+def test_score_rejects_an_unknown_scorer(capsys):
+    from main import main
+
+    with pytest.raises(SystemExit):
+        main(["score", "Jump/Jump-01", "01_Jump-1", "--scorer", "pose"])
+    assert "choose from cnn, jev" in capsys.readouterr().err
+
+
+def test_score_requires_explicit_trimmed_trial_confirmation(tmp_path, monkeypatch):
+    from main import main
+    monkeypatch.chdir(tmp_path)
+    _write_jump_landmarks(tmp_path)
+    with pytest.raises(SystemExit, match="trimmed"):
+        main(["score", "Jump/Jump-01", "01_Jump-1"])
+
+
+@pytest.mark.parametrize('scorer', ['cnn', 'jev'])
+def test_score_passes_perspective_to_scorer(tmp_path, monkeypatch, scorer):
+    from main import main
+    from pose_analysis.scoring.actions import TrialScore, TrialStatus
+    monkeypatch.chdir(tmp_path)
+    _write_jump_landmarks(tmp_path)
+    seen = {}
+    def fake_score(action, frames, **kwargs):
+        seen.update(kwargs)
+        return TrialScore(status=TrialStatus.UNCERTAIN, scores=None, probabilities=None, trial_score=None)
+    monkeypatch.setattr('main.score_trial', fake_score)
+    assert main(['score', 'Jump/Jump-01', '01_Jump-1', '--trimmed-trial', '--scorer', scorer, '--perspective', '6']) == 0
+    assert seen['perspective'] == 6
+
+
+def test_score_rejects_invalid_perspective():
+    from main import main
+    with pytest.raises(SystemExit):
+        main(['score', 'Jump/Jump-01', '01_Jump-1', '--trimmed-trial', '--perspective', '8'])

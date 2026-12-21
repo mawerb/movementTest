@@ -41,12 +41,24 @@ python main.py overlay Jump/Jump-01 01_Jump-1.mp4 --preview
 
 One call scores one extracted trial. The four marks are preparation, arm swing, feet together, and arms down on landing. `trial_score` is their sum, from 0 to 4. Both trials together are the sheet total, from 0 to 8.
 
+```bash
+python main.py score Jump/Jump-01 01_Jump-1 --trimmed-trial
+python main.py score Jump/Jump-01 01_Jump-1 --trimmed-trial --scorer jev
+```
+
+`--trimmed-trial` confirms the input contains exactly one trimmed trial; it does not trim the input. `--scorer` is `cnn` by default. `jev` sends the trial to TypeSafe Jev (`jev-1.14.0`) and reads `TYPESAFE_API_KEY` from the environment. Export that variable before the Jev command. A missing key raises. The same four marks come back. The command prints one JSON object with `status`, `scores`, `probabilities`, and `trial_score`.
+
+Pass `--perspective 0` through `--perspective 7` when the camera heading is known; omit it when unknown. The codes are north, northwest, west, southwest, south, southeast, east, and northeast, respectively.
+
+Jev returns `uncertain` without sending a request if any trial frame lacks a visible shoulder, elbow, wrist, hip, knee, or ankle on either side (visibility must exceed 0.3). This checks every input frame, including frames not included in the sampled request.
+
 ```python
 from pose_analysis.records import read_jsonl
 from pose_analysis.scoring import Action, score_trial
 
 frames = read_jsonl("data/landmarks/Jump/Jump-01/01_Jump-1.jsonl")
 result = score_trial(Action.HORIZONTAL_JUMP, frames)
+jev = score_trial(Action.HORIZONTAL_JUMP, frames, scorer="jev")
 ```
 
 `result.scores` is four 0/1 marks. `result.probabilities` is the value behind each mark.
